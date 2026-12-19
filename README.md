@@ -90,8 +90,3 @@ FILES INCLUDED
 • content.js - Detects hovered images, handles shortcuts (Alt + R / Alt + S), and renders live cinema subtitles.
 • background.js - Adds the right-click context menu options.
 • README.md / README.txt - Setup and usage instructions.
-
-Quick Reminder When Uploading to GitHub
-
-Make sure you upload your final content.js, background.js, README.md, and README.txt together (with const PREFERRED_VOICE_NAME = ""; in the GitHub copy of content.js, while keeping "Nia" in your own local folder if you prefer her voice!).
-Once those updated files are committed on GitHub, let me know if you need anything else—or whenever you're ready to craft the next piece in your Zarathustra series!
