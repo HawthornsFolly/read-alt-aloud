@@ -1,5 +1,7 @@
 Read ALT Aloud
 
+Early Release / Use at your own risk
+
 A lightweight, universal browser extension for Microsoft Edge, Google Chrome, and Brave that lets you hear and read an image's ALT text description without opening pop-ups or breaking focus from the artwork.
 Designed to turn image descriptions on X (Twitter) and across the web into an effortless, cinema-style gallery audio guide.
 
