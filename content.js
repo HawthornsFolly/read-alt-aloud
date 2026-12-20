@@ -2,8 +2,14 @@
 // Or type a specific voice name inside the quotes, e.g., "Nia", "Sonia", "Ryan", or "Hazel".
 const PREFERRED_VOICE_NAME = "";
 
-let currentHoveredAlt = "";
+let lastMouseX = 0;
+let lastMouseY = 0;
 let fadeTimeout = null;
+
+document.addEventListener("mousemove", (event) => {
+  lastMouseX = event.clientX;
+  lastMouseY = event.clientY;
+}, { passive: true });
 
 function showSubtitle(text) {
   if (fadeTimeout) clearTimeout(fadeTimeout);
@@ -54,17 +60,34 @@ function removeSubtitle(delay = 0) {
   }
 }
 
+function isValidAlt(alt) {
+  if (!alt) return false;
+  const clean = alt.trim();
+  return clean.length > 0 && clean.toLowerCase() !== "image";
+}
+
+function isPointInside(rect, x, y) {
+  return rect.width > 0 && rect.height > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+}
+
 function findAltAtPoint(x, y) {
-  const elements = document.elementsFromPoint(x, y);
-  for (const el of elements) {
-    if (el.tagName === "IMG" && el.alt && el.alt.trim().toLowerCase() !== "image") {
-      return el.alt.trim();
-    }
-    const nestedImg = el.querySelector?.("img[alt]");
-    if (nestedImg && nestedImg.alt && nestedImg.alt.trim().toLowerCase() !== "image") {
-      return nestedImg.alt.trim();
+  // 1. Check all visible <img> tags on the page whose exact screen box contains the cursor
+  const allImgs = document.querySelectorAll("img");
+  for (const img of allImgs) {
+    const rect = img.getBoundingClientRect();
+    if (isPointInside(rect, x, y)) {
+      if (isValidAlt(img.alt)) {
+        return img.alt.trim();
+      }
+      // Cursor is directly on an image that has NO valid ALT text — stop immediately so we never grab another image's ALT!
+      const parentLabel = img.closest?.("[aria-label]")?.getAttribute("aria-label");
+      if (isValidAlt(parentLabel)) {
+        return parentLabel.trim();
+      }
+      return "";
     }
   }
+
   return "";
 }
 
@@ -76,31 +99,40 @@ function getPreferredVoice() {
   return voices.find(v => wordRegex.test(v.name)) || null;
 }
 
-function runSpeech(text) {
+function runSpeech(text, useFallback = false) {
   window.speechSynthesis.cancel();
   if (fadeTimeout) clearTimeout(fadeTimeout);
 
-  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];
-  const chosenVoice = getPreferredVoice();
+  setTimeout(() => {
+    const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];
+    const chosenVoice = useFallback ? null : getPreferredVoice();
 
-  sentences.forEach((sentence, index) => {
-    const cleanSentence = sentence.trim();
-    if (!cleanSentence) return;
+    sentences.forEach((sentence, index) => {
+      const cleanSentence = sentence.trim();
+      if (!cleanSentence) return;
 
-    const utterance = new SpeechSynthesisUtterance(cleanSentence);
-    if (chosenVoice) utterance.voice = chosenVoice;
-    utterance.rate = 0.95;
+      const utterance = new SpeechSynthesisUtterance(cleanSentence);
+      if (chosenVoice) utterance.voice = chosenVoice;
+      utterance.rate = 0.95;
 
-    utterance.onstart = () => showSubtitle(cleanSentence);
-    utterance.onend = () => {
-      if (index === sentences.length - 1) {
-        removeSubtitle(3000);
-      }
-    };
-    utterance.onerror = () => removeSubtitle(0);
+      utterance.onstart = () => showSubtitle(cleanSentence);
+      utterance.onend = () => {
+        if (index === sentences.length - 1) {
+          removeSubtitle(3000);
+        }
+      };
+      utterance.onerror = (e) => {
+        if (e.error === "canceled" || e.error === "interrupted") return;
+        if (!useFallback && chosenVoice) {
+          runSpeech(text, true);
+        } else {
+          removeSubtitle(0);
+        }
+      };
 
-    window.speechSynthesis.speak(utterance);
-  });
+      window.speechSynthesis.speak(utterance);
+    });
+  }, 40);
 }
 
 function speakWithSubtitles(text) {
@@ -124,18 +156,16 @@ function speakWithSubtitles(text) {
 window.speechSynthesis.getVoices();
 window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
 
-document.addEventListener("mousemove", (event) => {
-  currentHoveredAlt = findAltAtPoint(event.clientX, event.clientY);
-}, { passive: true });
-
 document.addEventListener("contextmenu", (event) => {
-  currentHoveredAlt = findAltAtPoint(event.clientX, event.clientY);
+  lastMouseX = event.clientX;
+  lastMouseY = event.clientY;
 }, true);
 
 document.addEventListener("keydown", (event) => {
   if (event.altKey && event.key.toLowerCase() === "r") {
     event.preventDefault();
-    const textToSpeak = currentHoveredAlt || "No ALT text found under cursor.";
+    const liveAlt = findAltAtPoint(lastMouseX, lastMouseY);
+    const textToSpeak = liveAlt || "No ALT text found under cursor.";
     speakWithSubtitles(textToSpeak);
   }
 
@@ -148,7 +178,7 @@ document.addEventListener("keydown", (event) => {
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "getHoveredAlt") {
-    sendResponse({ alt: currentHoveredAlt });
+    sendResponse({ alt: findAltAtPoint(lastMouseX, lastMouseY) });
   }
   if (request.action === "speakText") {
     speakWithSubtitles(request.text);
